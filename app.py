@@ -232,12 +232,17 @@ def build_report(r):
     return "\n".join(L + ["", "Note: self-assessment for reflection and learning – not a clinical or hiring tool.", "=" * 56])
 
 
-def rose(facets):
-    names = list(facets); vals = [facets[n] for n in names]
-    fig = go.Figure(go.Barpolar(r=vals, theta=names, marker=dict(color=[level(v)[2] for v in vals], line=dict(color=BG, width=2)),
-                                text=[f"{v:.0f}%" for v in vals], hovertemplate="%{theta}: %{r:.0f}%<extra></extra>"))
-    fig.update_layout(showlegend=False, polar=dict(bgcolor="#262626", radialaxis=dict(range=[0, 100], gridcolor="#444"), angularaxis=dict(gridcolor="#444", direction="clockwise")))
-    return dark_layout(fig, 520)
+def lollipop(facets):
+    items = sorted(facets.items(), key=lambda x: x[1]); names = [n for n, _ in items]; vals = [v for _, v in items]
+    fig = go.Figure()
+    for x0, x1, c in ((0, 60, "rgba(210,85,92,.15)"), (60, 80, "rgba(217,164,65,.15)"), (80, 100, "rgba(82,183,136,.15)")):
+        fig.add_vrect(x0=x0, x1=x1, fillcolor=c, line_width=0, layer="below")
+    for n, v in items:
+        fig.add_trace(go.Scatter(x=[0, v], y=[n, n], mode="lines", line=dict(color=level(v)[2], width=4), showlegend=False, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=vals, y=names, mode="markers+text", text=[f"{v:.0f}%" for v in vals], textposition="middle right",
+                             marker=dict(size=22, color=[level(v)[2] for v in vals], line=dict(color=BG, width=2)), showlegend=False))
+    fig.update_xaxes(range=[0, 108], title="Score (%)")
+    return dark_layout(fig, 480)
 
 
 def distributions(sc):
@@ -345,8 +350,8 @@ with tab_assess:
             st.markdown(f'<div class="card"><h4>💪 Strength</h4>{strengths}<br><br><h4>⚠️ Watch-out</h4>{watch}</div>', unsafe_allow_html=True)
 
 
-        section_title("🎯", "Your Personality Profile", "Your 10 qualities as a rose chart – the longer the wedge, the stronger the quality")
-        st.plotly_chart(rose(r["facets"]), width="stretch")
+        section_title("🎯", "Your Personality Profile", "Your 10 qualities from lowest to highest – the shaded bands mark Needs Improvement, Average and Elite")
+        st.plotly_chart(lollipop(r["facets"]), width="stretch")
         st.caption("🟢 Elite (80%+)    🟡 Average (60–79%)    🔴 Needs Improvement (below 60%)")
 
         section_title("🏅", "Strength Meter", "Elite, Average or Needs Improvement for every quality")
