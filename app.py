@@ -189,6 +189,7 @@ TR, TN, QS = E.TRAITS, E.TNAME, E.QUESTIONS
 ITEM_IDS = [q["id"] for t in TR for q in QS[t]]
 ARCH = NORMS["archetypes"]
 cname = E.cname
+BLUE = "#8fa8c8"
 PAL = ["#52b788", "#b08968", "#74c69d", "#d9a441", "#8fa8c8", "#d2555c", "#95d5b2", "#c9ada7"]
 
 
@@ -372,8 +373,8 @@ with tab_assess:
 
         section_title("💼", "Your Top 3 Careers", f"Picked from {len(E.CAREERS)} careers – the ones that fit your Big Five profile best")
         medals = ["🥇", "🥈", "🥉"]; cc = st.columns(3)
-        for i, (cname, v) in enumerate(r["careers"].items()):
-            cc[i].markdown(f'<div class="job" style="animation-delay:{i*.25}s"><div class="job-medal">{medals[i]}</div><div class="job-name">{cname}</div>'
+        for i, (career, v) in enumerate(r["careers"].items()):
+            cc[i].markdown(f'<div class="job" style="animation-delay:{i*.25}s"><div class="job-medal">{medals[i]}</div><div class="job-name">{career}</div>'
                            f'<div class="pct">{v["fit"]:.0f}%</div><small>match</small><div class="job-why">Why it fits: <b>{v["why"][0]}</b> &amp; <b>{v["why"][1]}</b></div></div>', unsafe_allow_html=True)
 
         best = max(r["facets"].items(), key=lambda x: x[1])
