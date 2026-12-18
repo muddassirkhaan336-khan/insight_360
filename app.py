@@ -188,6 +188,7 @@ if NORMS is None:
 TR, TN, QS = E.TRAITS, E.TNAME, E.QUESTIONS
 ITEM_IDS = [q["id"] for t in TR for q in QS[t]]
 ARCH = NORMS["archetypes"]
+cname = E.cname
 PAL = ["#52b788", "#b08968", "#74c69d", "#d9a441", "#8fa8c8", "#d2555c", "#95d5b2", "#c9ada7"]
 
 
@@ -217,7 +218,7 @@ def analyse(name, country):
 def build_report(r):
     nm, tg, stg, wo = E.describe(NORMS, r["arch"])
     low = sorted(r["facets"].items(), key=lambda x: x[1])[:3]
-    L = ["=" * 56, "        INSIGHT360 – PERSONALITY REPORT", "=" * 56, f"Name : {r['name']}", f"Date : {r['date']}", "",
+    L = ["=" * 56, "        INSIGHT360 – PERSONALITY REPORT", "=" * 56, f"Name : {r['name']}", f"Date : {r['date']}", f"Country (compared with): {cname(r['country'])}", f"testelapse: {r['secs']:.0f} s", "",
          f"ARCHETYPE     : {nm}", f"AI CONFIDENCE : {r['confidence']:.0f}%", f"Summary       : {tg}", f"Strength      : {stg}",
          f"Watch-out     : {wo}", "", "BIG FIVE SCORES (percentile among {:,} people)".format(NORMS["rows_clean"])]
     L += [f"  {TN[t]:<22}{s:5.0f}/100   (higher than {r['pct'][t]:.0f}% of people)" for t, s in r["scores"].items()]
@@ -228,6 +229,39 @@ def build_report(r):
         e, d, w, b = E.MISSIONS[t]
         L += [f"  * {t} ({sc:.0f}% -> goal {min(100, sc+15):.0f}%)", f"      Daily  : {d}", f"      Weekly : {w}", f"      Badge  : {b}"]
     return "\n".join(L + ["", "Note: self-assessment for reflection and learning – not a clinical or hiring tool.", "=" * 56])
+
+
+def dumbbell(sc):
+    fig = go.Figure(); names = [f"{t} · {TN[t]}" for t in TR]
+    for j, t in enumerate(TR):
+        fig.add_trace(go.Scatter(x=[NORMS["mean"][j], sc[t]], y=[names[j]] * 2, mode="lines", line=dict(color="#6b7f75", width=4), showlegend=False))
+    fig.add_trace(go.Scatter(x=NORMS["mean"], y=names, mode="markers", name="World average", marker=dict(size=16, color=TAN, symbol="diamond")))
+    fig.add_trace(go.Scatter(x=[sc[t] for t in TR], y=names, mode="markers+text", name="You", text=[f"{sc[t]:.0f}" for t in TR], textposition="top center",
+                             marker=dict(size=20, color=LIGHT_GREEN)))
+    fig.update_xaxes(range=[0, 100], title="Score (0–100)"); fig.update_yaxes(autorange="reversed")
+    return dark_layout(fig, 380)
+
+
+def sunburst(facets):
+    ids, par, lab, val, col = ["you"], [""], ["You"], [0], ["#3d4f3f"]
+    for t in TR:
+        fs = [(n, facets[n]) for n, (tt, _) in E.FACETS.items() if tt == t]
+        ids.append(t); par.append("you"); lab.append(f"{t} · {TN[t]}"); val.append(0); col.append("#3d4f3f")
+        for n, v in fs: ids.append(n); par.append(t); lab.append(f"{n} {v:.0f}%"); val.append(max(v, 1)); col.append(level(v)[2])
+    fig = go.Figure(go.Sunburst(ids=ids, parents=par, labels=lab, values=val, marker=dict(colors=col, line=dict(color=BG, width=2)), branchvalues="remainder", insidetextorientation="radial"))
+    return dark_layout(fig, 520)
+
+
+def distributions(sc):
+    from plotly.subplots import make_subplots
+    fig = make_subplots(rows=1, cols=5, subplot_titles=[f"{t}" for t in TR])
+    for j, t in enumerate(TR):
+        h = np.array(NORMS["hist"][t], float); x = np.arange(2.5, 100, 5)
+        fig.add_trace(go.Scatter(x=x, y=h / h.sum() * 100, mode="lines", fill="tozeroy", line=dict(color="#52b788", shape="spline"), showlegend=False), row=1, col=j + 1)
+        fig.add_vline(x=sc[t], line_color="#e9c46a", line_width=3, row=1, col=j + 1)
+        fig.add_annotation(x=sc[t], y=h.max() / h.sum() * 100, text=f"{r['pct'][t]:.0f}%", showarrow=False, yshift=14, font=dict(color="#e9c46a", size=13), row=1, col=j + 1)
+    fig.update_yaxes(showticklabels=False)
+    return dark_layout(fig, 300)
 
 
 def radar(series, height=380):
@@ -246,7 +280,7 @@ with st.sidebar:
     st.header("👤 Profile")
     user_name = st.text_input("Your name (for the report)", placeholder="e.g. Hamza Ali", key="user_name")
     cl = list(NORMS["countries"].keys())
-    user_country = st.selectbox("Compare me with people from", cl, index=cl.index("GB") if "GB" in cl else 0, key="user_country")
+    user_country = st.selectbox("Compare me with people from (country)", cl, format_func=cname, index=cl.index("GB") if "GB" in cl else 0, key="user_country")
     st.caption("Tip: answer honestly – how you ARE, not how you want to be.")
 
     def reset_all():
@@ -264,12 +298,12 @@ r = st.session_state.get("result")
 # TAB 1 – ASSESSMENT
 # ==================================================
 with tab_assess:
-    st.caption("Slide each statement: 0 = Disagree · 50 = Neutral · 100 = Agree")
-    cat_tabs = st.tabs([f"{E.CAT_ICON[t]} {TN[t]}" for t in TR])
+    st.caption("Slide each statement: 0 = Disagree · 50 = Neutral · 100 = Agree  ·  each statement keeps its original dataset variable code (e.g. EXT1) and is stored on the original 1–5 scale")
+    cat_tabs = st.tabs([f"{E.CAT_ICON[t]} {t} · {TN[t]}" for t in TR])
     for ct, t in zip(cat_tabs, TR):
         with ct:
             for i, q in enumerate(QS[t], 1):
-                st.slider(f"{i}. {q['text']}", 0, 100, 50, step=1, key=q["id"])
+                st.slider(f"{q['id']} · {q['text']}", 0, 100, 50, step=1, key=q["id"])
     st.write("")
     go_btn = st.button("🚀 GENERATE MY PERSONALITY PROFILE", type="primary", width="stretch")
 
@@ -300,7 +334,7 @@ with tab_assess:
         section_title("📌", "Your Key Scores", "AI confidence and your five Big Five scores vs the average person")
         k = st.columns(6); k[0].metric("🎯 AI Confidence", f"{r['confidence']:.0f}%")
         for j, (col, t) in enumerate(zip(k[1:], TR)):
-            col.metric(f"{E.CAT_ICON[t]} {TN[t]}", f"{sc[t]:.0f}%", delta=f"{sc[t]-NORMS['mean'][j]:+.0f} vs average")
+            col.metric(f"{t} · {TN[t]}", f"{sc[t]:.0f}%", delta=f"{sc[t]-NORMS['mean'][j]:+.0f} vs average")
 
         c1, c2 = st.columns([1, 1.2])
         with c1:
@@ -318,11 +352,11 @@ with tab_assess:
             st.markdown(f'<div class="card">{html}</div>', unsafe_allow_html=True)
             st.markdown(f'<div class="card"><h4>💪 Strength</h4>{strengths}<br><br><h4>⚠️ Watch-out</h4>{watch}</div>', unsafe_allow_html=True)
 
-        section_title("🕸️", "You vs The World", "Your Big Five shape against the average of 597,204 people")
-        st.plotly_chart(radar([("You", [sc[t] for t in TR], LIGHT_GREEN), ("World average", NORMS["mean"], TAN)]), width="stretch")
+        section_title("⚖️", "You vs The World", "Each dataset trait code: your score (green) against the average of 597,204 people (diamond)")
+        st.plotly_chart(dumbbell(sc), width="stretch")
 
-        section_title("🎯", "Your Personality Profile", "One ring for each of your 10 qualities – the fuller the ring, the stronger the quality")
-        st.plotly_chart(quality_rings(r["facets"]), width="stretch")
+        section_title("🎯", "Your Personality Profile", "Your 5 trait codes (inner ring) split into 10 qualities (outer ring) – colour shows Elite, Average or Needs Improvement")
+        st.plotly_chart(sunburst(r["facets"]), width="stretch")
         st.caption("🟢 Elite (80%+)    🟡 Average (60–79%)    🔴 Needs Improvement (below 60%)")
 
         section_title("🏅", "Strength Meter", "Elite, Average or Needs Improvement for every quality")
@@ -331,10 +365,10 @@ with tab_assess:
             html = "".join(bar_html(t, s, level(s)[2], j * .15, badge=(level(s)[0], level(s)[1])) for j, (t, s) in enumerate(items[idx::2]))
             col.markdown(f'<div class="card">{html}</div>', unsafe_allow_html=True)
 
-        section_title("🏆", "Where You Rank", "Percentile among real people who took the same test")
-        html = "".join(bar_html(TN[t], r["pct"][t], f"linear-gradient(90deg,{BROWN},{TAN})", i * .15, right=f"higher than {r['pct'][t]:.0f}%") for i, t in enumerate(TR))
-        st.markdown(f'<div class="card">{html}</div>', unsafe_allow_html=True)
-        st.caption(f"⏱️ You took {r['secs']/60:.1f} min – faster than {100-r['speed_pct']:.0f}% of test-takers (careful readers tend to score a little higher on Conscientiousness).")
+        section_title("🏆", "Where You Rank", "Where your score sits among the real people who took the same test")
+        st.plotly_chart(distributions(sc), width="stretch")
+        st.caption("Green curve = how 597,204 people score. Gold line = you; the % is the share of people you score higher than.")
+        st.caption(f"⏱️ testelapse = {r['secs']:.0f} s ({r['secs']/60:.1f} min) – faster than {100-r['speed_pct']:.0f}% of test-takers (careful readers tend to score a little higher on Conscientiousness).")
 
         section_title("💼", "Your Top 3 Careers", f"Picked from {len(E.CAREERS)} careers – the ones that fit your Big Five profile best")
         medals = ["🥇", "🥈", "🥉"]; cc = st.columns(3)
@@ -361,6 +395,13 @@ with tab_assess:
                             "Score": [round(v, 1) for v in list(r["scores"].values()) + list(r["facets"].values())]}).to_csv(index=False)
         d2.download_button("📊 Download Scores (CSV)", csv, file_name=f"Insight360_Scores_{r['name']}.csv", mime="text/csv", width="stretch")
 
+        with st.expander("🔬 Your answers as original dataset variables (1–5 scale)"):
+            tm = E.original_trait_means(E.vector_from_answers({k: st.session_state[k] for k in ITEM_IDS}))
+            st.caption("Trait codes on the dataset's own 1–5 scale (after reverse-keying; EST is the dataset's neuroticism-keyed scale): " + " · ".join(f"{t} = {v:.2f}" for t, v in tm.items()))
+            ot = pd.DataFrame(E.original_table({k: st.session_state[k] for k in ITEM_IDS}))
+            st.dataframe(ot, hide_index=True, width="stretch", height=360)
+            st.download_button("⬇️ Download original variables (CSV)", ot.to_csv(index=False), file_name=f"Insight360_Original_Variables_{r['name']}.csv", mime="text/csv")
+
 # ==================================================
 # TAB 2 – WORLD COMPARE
 # ==================================================
@@ -369,30 +410,33 @@ with tab_world:
     if not r:
         st.info("Complete the assessment first (tab 1) – then come back here.")
     else:
-        sc = r["scores"]; cn = NORMS["countries"][st.session_state.get("user_country", r["country"])]
-        st.plotly_chart(radar([("You", [sc[t] for t in TR], LIGHT_GREEN), (f"People in {st.session_state.get('user_country', r['country'])} (n={cn['n']:,})", cn["mean"], "#8fa8c8"),
-                               ("World", NORMS["mean"], TAN)], 430), width="stretch")
-        from plotly.subplots import make_subplots
-        fig = make_subplots(rows=1, cols=5, subplot_titles=[TN[t] for t in TR])
+        sc = r["scores"]; uc = st.session_state.get("user_country", r["country"]); cn = NORMS["countries"][uc]
+        fig = go.Figure()
+        for nm, vals, col in (("You", [sc[t] for t in TR], LIGHT_GREEN), (f"{E.COUNTRY_NAMES.get(uc, uc)} (n={cn['n']:,})", cn["mean"], BLUE), ("World", NORMS["mean"], TAN)):
+            fig.add_trace(go.Bar(x=[f"{t} · {TN[t]}" for t in TR], y=vals, name=nm, marker_color=col, text=[f"{v:.0f}" for v in vals], textposition="outside"))
+        fig.update_layout(barmode="group"); fig.update_yaxes(range=[0, 105])
+        st.plotly_chart(dark_layout(fig, 420), width="stretch")
+        st.caption(f"Country shown: {cname(uc)} – change it in the sidebar.")
+        fig = go.Figure()
         for j, t in enumerate(TR):
-            fig.add_trace(go.Bar(x=np.arange(2.5, 100, 5), y=NORMS["hist"][t], marker_color="#3d6b57", showlegend=False), row=1, col=j + 1)
-            fig.add_vline(x=sc[t], line_color="#e9c46a", line_width=3, row=1, col=j + 1)
-        fig.update_yaxes(showticklabels=False)
-        st.plotly_chart(dark_layout(fig, 300), width="stretch")
-        st.caption("Gold line = you. Bars = how 597,204 people are spread across each trait.")
+            fig.add_trace(go.Scatter(x=NORMS["pct"][t], y=list(range(101)), mode="lines", name=f"{t} · {TN[t]}"))
+            fig.add_trace(go.Scatter(x=[sc[t]], y=[r["pct"][t]], mode="markers", marker=dict(size=13, symbol="star", color="#e9c46a"), showlegend=False))
+        fig.update_xaxes(title="Score (0–100)", range=[0, 100]); fig.update_yaxes(title="Percentile (%)")
+        st.plotly_chart(dark_layout(fig, 380), width="stretch")
+        st.caption("Cumulative curves for 597,204 people. Gold stars = you: read across to see the share of people you score higher than.")
 
 # ==================================================
 # TAB 3 – AI LAB
 # ==================================================
 with tab_lab:
     Q = NORMS["quick"]
-    section_title("🤖", "Quick-10 Predictor", "Answer just 10 statements – a ridge-regression model estimates all five Big Five scores")
+    section_title("🤖", "Quick-10 Predictor", "Answer just 10 dataset variables – a ridge-regression model estimates all five Big Five scores")
     st.write(f"Trained on **{NORMS['rows_clean']:,}** clean test results. Accuracy (R²) per trait: "
              + " · ".join(f"{TN[t]} {Q['r2'][j]:.2f}" for j, t in enumerate(TR)))
     qc = st.columns(2)
     for i, iid in enumerate(Q["items"]):
         with qc[i % 2]:
-            st.slider(f"{E.ITEM_TEXT[iid]}", 0, 100, 50, step=1, key="qk_" + iid)
+            st.slider(f"{iid} · {E.ITEM_TEXT[iid]}", 0, 100, 50, step=1, key="qk_" + iid)
     if st.button("🔮 Predict my Big Five", type="primary", key="qk_btn"):
         with st.spinner("Running the model…"):
             st.session_state["quick"] = E.quick_predict(NORMS, {i: st.session_state["qk_" + i] for i in Q["items"]}); time.sleep(.5)
@@ -414,14 +458,14 @@ with tab_lab:
 with tab_data:
     section_title("📊", "Explore The Dataset", "Patterns in 597,204 test results (2016–2018, IPIP Big-Five markers)")
     cor = np.array(NORMS["corr"])
-    fig = go.Figure(go.Heatmap(z=cor, x=[TN[t] for t in TR], y=[TN[t] for t in TR], zmin=-1, zmax=1, colorscale="RdBu", text=np.round(cor, 2), texttemplate="%{text}"))
+    fig = go.Figure(go.Heatmap(z=cor, x=[f"{t}" for t in TR], y=[f"{t}" for t in TR], zmin=-1, zmax=1, colorscale="RdBu", text=np.round(cor, 2), texttemplate="%{text}"))
     st.markdown("##### 🔗 How the five traits relate"); st.plotly_chart(dark_layout(fig, 420), width="stretch")
     pick = st.selectbox("Rank countries by", TR, format_func=lambda t: TN[t], key="rank_trait")
     j = TR.index(pick); cs = sorted(NORMS["countries"].items(), key=lambda kv: kv[1]["mean"][j])
-    fig = go.Figure(go.Bar(y=[c for c, _ in cs], x=[v["mean"][j] for _, v in cs], orientation="h",
+    fig = go.Figure(go.Bar(y=[E.COUNTRY_NAMES.get(c, c) for c, _ in cs], x=[v["mean"][j] for _, v in cs], orientation="h",
                            marker_color=[LIGHT_GREEN if c == st.session_state.get("user_country") else "#3d6b57" for c, _ in cs]))
     fig.update_xaxes(range=[max(0, min(v["mean"][j] for _, v in cs) - 5), None])
-    st.markdown(f"##### 🌐 {TN[pick]} by country (40 largest samples)"); st.plotly_chart(dark_layout(fig, 820), width="stretch")
+    st.markdown(f"##### 🌐 {TN[pick]} by country ({len(NORMS["countries"])} countries with 1,500+ responses)"); st.plotly_chart(dark_layout(fig, 820), width="stretch")
     e = NORMS["speed_edges"]; lbl = [f"{e[i]/60:.0f}–{e[i+1]/60:.0f} min" for i in range(5)]
     fig = go.Figure([go.Scatter(x=lbl, y=[row[j] for row in NORMS["by_speed"]], name=TN[t], mode="lines+markers") for j, t in enumerate(TR)])
     st.markdown("##### ⏱️ Does test-taking speed relate to personality?"); st.plotly_chart(dark_layout(fig, 360), width="stretch")

@@ -35,8 +35,8 @@ g = cc.groupby("country")[E.TRAITS].agg(["mean", "count"])
 cn = {}
 for c in g.index:
     n = int(g.loc[c, (E.TRAITS[0], "count")])
-    if n >= 3000: cn[c] = {"n": n, "mean": [round(float(g.loc[c, (t, "mean")]), 1) for t in E.TRAITS]}
-N["countries"] = dict(sorted(cn.items(), key=lambda kv: -kv[1]["n"])[:40])
+    if n >= 1500: cn[c] = {"n": n, "mean": [round(float(g.loc[c, (t, "mean")]), 1) for t in E.TRAITS]}
+N["countries"] = dict(sorted(cn.items(), key=lambda kv: -kv[1]["n"])[:60])
 
 # --- archetypes (unsupervised K-Means on the 5 trait scores)
 K = 8

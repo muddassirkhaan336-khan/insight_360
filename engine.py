@@ -183,3 +183,31 @@ def quick_predict(norms, quick_ans):
     q = norms["quick"]
     x = np.array([to_likert(quick_ans[i]) for i in q["items"]])
     return {t: float(np.clip(np.dot(q["coef"][j], x) + q["intercept"][j], 0, 100)) for j, t in enumerate(TRAITS)}
+
+
+COUNTRY_NAMES = {"US": "United States", "GB": "United Kingdom", "CA": "Canada", "AU": "Australia", "DE": "Germany", "IN": "India", "PH": "Philippines",
+    "MX": "Mexico", "NO": "Norway", "NL": "Netherlands", "SE": "Sweden", "MY": "Malaysia", "NZ": "New Zealand", "ID": "Indonesia", "SG": "Singapore",
+    "BR": "Brazil", "FR": "France", "IT": "Italy", "ES": "Spain", "PL": "Poland", "IE": "Ireland", "FI": "Finland", "DK": "Denmark", "RO": "Romania",
+    "CO": "Colombia", "RU": "Russia", "BE": "Belgium", "AR": "Argentina", "ZA": "South Africa", "HK": "Hong Kong", "TR": "Turkey", "PK": "Pakistan",
+    "PT": "Portugal", "GR": "Greece", "CH": "Switzerland", "AT": "Austria", "AE": "United Arab Emirates", "CL": "Chile", "HR": "Croatia"}
+
+
+def cname(code):
+    """ISO country code from the dataset -> 'United Kingdom (GB)'"""
+    return f"{COUNTRY_NAMES.get(code, code)} ({code})"
+
+
+def original_table(ans):
+    """Every dataset variable with the person's answer on the slider (0-100) and on the ORIGINAL 1-5 scale"""
+    return [{"Variable": q["id"], "Trait": TNAME[t], "Statement": q["text"], "Slider (0-100)": int(ans[q["id"]]),
+             "Original value (1-5)": round(to_likert(ans[q["id"]]), 2)} for t in TRAITS for q in QUESTIONS[t]]
+
+
+def original_trait_means(vec):
+    """Trait codes on the original 1-5 scale (after reverse-keying; EST is the dataset's own neuroticism-keyed scale)"""
+    out = {}
+    for j, t in enumerate(TRAITS):
+        blk = vec[j * 10:(j + 1) * 10].copy()
+        for n in NEG[t]: blk[n - 1] = 6 - blk[n - 1]
+        out[t] = float(blk.mean())
+    return out
