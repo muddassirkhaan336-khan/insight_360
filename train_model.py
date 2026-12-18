@@ -61,6 +61,7 @@ for k, (nm, o) in enumerate(names):
 idx = rng.permutation(len(X)); tr, te = idx[:150000], idx[150000:200000]
 clf = HistGradientBoostingClassifier(max_iter=120, random_state=42).fit(X[tr], lab[tr])
 N["clf_acc"] = round(float(accuracy_score(lab[te], clf.predict(X[te]))), 4)
+N["avg_conf"] = round(float(clf.predict_proba(X[te]).max(axis=1).mean() * 100), 1)
 qi = [ITEMS.index(i) for i in E.QUICK_ITEMS]; Xq = X[:, qi]
 rg = Ridge(1.0).fit(Xq[tr], S[tr]); P = rg.predict(Xq[te])
 N["quick"] = {"items": E.QUICK_ITEMS, "coef": rg.coef_.round(4).tolist(), "intercept": rg.intercept_.round(3).tolist(),

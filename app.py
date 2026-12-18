@@ -232,13 +232,11 @@ def build_report(r):
     return "\n".join(L + ["", "Note: self-assessment for reflection and learning – not a clinical or hiring tool.", "=" * 56])
 
 
-def sunburst(facets):
-    ids, par, lab, val, col = ["you"], [""], ["You"], [0], ["#3d4f3f"]
-    for t in TR:
-        fs = [(n, facets[n]) for n, (tt, _) in E.FACETS.items() if tt == t]
-        ids.append(t); par.append("you"); lab.append(TN[t]); val.append(0); col.append("#3d4f3f")
-        for n, v in fs: ids.append(n); par.append(t); lab.append(f"{n} {v:.0f}%"); val.append(max(v, 1)); col.append(level(v)[2])
-    fig = go.Figure(go.Sunburst(ids=ids, parents=par, labels=lab, values=val, marker=dict(colors=col, line=dict(color=BG, width=2)), branchvalues="remainder", insidetextorientation="radial"))
+def rose(facets):
+    names = list(facets); vals = [facets[n] for n in names]
+    fig = go.Figure(go.Barpolar(r=vals, theta=names, marker=dict(color=[level(v)[2] for v in vals], line=dict(color=BG, width=2)),
+                                text=[f"{v:.0f}%" for v in vals], hovertemplate="%{theta}: %{r:.0f}%<extra></extra>"))
+    fig.update_layout(showlegend=False, polar=dict(bgcolor="#262626", radialaxis=dict(range=[0, 100], gridcolor="#444"), angularaxis=dict(gridcolor="#444", direction="clockwise")))
     return dark_layout(fig, 520)
 
 
@@ -281,7 +279,7 @@ with st.sidebar:
 
     st.button("🔄 New person / Reset", on_click=reset_all, width="stretch")
 
-tab_assess, tab_world, tab_lab, tab_data = st.tabs(["🧭 Personality Assessment", "🌍 World Compare", "🤖 AI Lab (ML)", "📊 Data Explorer"])
+tab_assess, tab_world, tab_lab = st.tabs(["🧭 Personality Assessment", "🌍 World Compare", "🤖 AI Lab (ML)"])
 r = st.session_state.get("result")
 
 # ==================================================
@@ -330,11 +328,13 @@ with tab_assess:
 
         c1, c2 = st.columns([1, 1.2])
         with c1:
-            g = go.Figure(go.Indicator(mode="gauge+number", value=r["confidence"], title={"text": "AI Confidence Score"}, number={"suffix": "%"},
-                gauge={"axis": {"range": [0, 100]}, "bar": {"color": LIGHT_GREEN},
+            avg = NORMS["avg_conf"]
+            g = go.Figure(go.Indicator(mode="gauge+number+delta", value=r["confidence"], title={"text": "AI Confidence Score"}, number={"suffix": "%"},
+                delta={"reference": avg, "suffix": "% vs average", "valueformat": ".0f"},
+                gauge={"axis": {"range": [0, 100]}, "bar": {"color": LIGHT_GREEN}, "threshold": {"line": {"color": "#e9c46a", "width": 5}, "thickness": 0.9, "value": avg},
                        "steps": [{"range": [0, 60], "color": "#4a3a2e"}, {"range": [60, 80], "color": "#3d4f3f"}, {"range": [80, 100], "color": "#2d6a4f"}]}))
             st.plotly_chart(dark_layout(g, 300), width="stretch")
-            st.caption("How clearly your answers point to one archetype (gradient-boosting model, 91.6% accurate on unseen people).")
+            st.caption(f"How clearly your answers point to one archetype. Gold line = the average result: {avg:.1f}% across people the model had not seen (model accuracy {NORMS['clf_acc']*100:.1f}%).")
         with c2:
             st.markdown("##### ⚖️ Your five dimensions")
             html = ""
@@ -345,8 +345,8 @@ with tab_assess:
             st.markdown(f'<div class="card"><h4>💪 Strength</h4>{strengths}<br><br><h4>⚠️ Watch-out</h4>{watch}</div>', unsafe_allow_html=True)
 
 
-        section_title("🎯", "Your Personality Profile", "Your 5 traits (inner ring) split into 10 qualities (outer ring) – colour shows Elite, Average or Needs Improvement")
-        st.plotly_chart(sunburst(r["facets"]), width="stretch")
+        section_title("🎯", "Your Personality Profile", "Your 10 qualities as a rose chart – the longer the wedge, the stronger the quality")
+        st.plotly_chart(rose(r["facets"]), width="stretch")
         st.caption("🟢 Elite (80%+)    🟡 Average (60–79%)    🔴 Needs Improvement (below 60%)")
 
         section_title("🏅", "Strength Meter", "Elite, Average or Needs Improvement for every quality")
@@ -443,25 +443,6 @@ with tab_lab:
     st.plotly_chart(dark_layout(fig, 360), width="stretch")
 
 # ==================================================
-# TAB 4 – DATA EXPLORER
-# ==================================================
-with tab_data:
-    section_title("📊", "Explore The Dataset", "Patterns in 597,204 test results (2016–2018, IPIP Big-Five markers)")
-    cor = np.array(NORMS["corr"])
-    fig = go.Figure(go.Heatmap(z=cor, x=[TN[t] for t in TR], y=[TN[t] for t in TR], zmin=-1, zmax=1, colorscale="RdBu", text=np.round(cor, 2), texttemplate="%{text}"))
-    st.markdown("##### 🔗 How the five traits relate"); st.plotly_chart(dark_layout(fig, 420), width="stretch")
-    pick = st.selectbox("Rank countries by", TR, format_func=lambda t: TN[t], key="rank_trait")
-    j = TR.index(pick); cs = sorted(NORMS["countries"].items(), key=lambda kv: kv[1]["mean"][j])
-    fig = go.Figure(go.Bar(y=[E.COUNTRY_NAMES.get(c, c) for c, _ in cs], x=[v["mean"][j] for _, v in cs], orientation="h",
-                           marker_color=[LIGHT_GREEN if c == st.session_state.get("user_country") else "#3d6b57" for c, _ in cs]))
-    fig.update_xaxes(range=[max(0, min(v["mean"][j] for _, v in cs) - 5), None])
-    st.markdown(f"##### 🌐 {TN[pick]} by country ({len(NORMS["countries"])} countries with 1,500+ responses)"); st.plotly_chart(dark_layout(fig, 820), width="stretch")
-    e = NORMS["speed_edges"]; lbl = [f"{e[i]/60:.0f}–{e[i+1]/60:.0f} min" for i in range(5)]
-    fig = go.Figure([go.Scatter(x=lbl, y=[row[j] for row in NORMS["by_speed"]], name=TN[t], mode="lines+markers") for j, t in enumerate(TR)])
-    st.markdown("##### ⏱️ Does test-taking speed relate to personality?"); st.plotly_chart(dark_layout(fig, 360), width="stretch")
-    st.caption("Each point = one fifth of test-takers, sorted by time spent. Differences are small – speed says little about personality.")
-
-# ==================================================
 # HOW TO USE
 # ==================================================
 st.markdown("---")
@@ -470,7 +451,7 @@ with st.expander("📖 How To Use Insight360"):
 **Step 1** – Move each slider from 0 (Disagree) to 100 (Agree).
 **Step 2** – Complete all 5 sections: 👥 Extraversion · 🧘 Emotional Stability · 💚 Agreeableness · 🎯 Conscientiousness · 💡 Openness.
 **Step 3** – Click **🚀 GENERATE MY PERSONALITY PROFILE**.
-**Step 4** – Read your archetype, AI confidence, rings, ranking, careers and missions; then compare with the 🌍 World, try the 🤖 AI Lab and explore the 📊 data.
+**Step 4** – Read your archetype, AI confidence, rings, ranking, careers and missions; then compare with the 🌍 World and try the 🤖 AI Lab.
 **Step 5** – Download your report.
 """)
     st.table(pd.DataFrame({"Score": ["0–20", "21–40", "41–60", "61–80", "81–100"], "Meaning": ["Very Low", "Low", "Average", "High", "Very High"]}))
