@@ -232,18 +232,6 @@ def build_report(r):
     return "\n".join(L + ["", "Note: self-assessment for reflection and learning – not a clinical or hiring tool.", "=" * 56])
 
 
-def heatgrid(facets):
-    z, txt = [], []
-    for t in TR:
-        row = [(n, facets[n]) for n, (tt, _) in E.FACETS.items() if tt == t]
-        z.append([v for _, v in row]); txt.append([f"{n}<br><b>{v:.0f}%</b>" for n, v in row])
-    cs = [[0, "#d2555c"], [.6, "#d2555c"], [.6, "#d9a441"], [.8, "#d9a441"], [.8, "#52b788"], [1, "#52b788"]]
-    fig = go.Figure(go.Heatmap(z=z, y=[TN[t] for t in TR], x=["Quality 1", "Quality 2"], text=txt, texttemplate="%{text}", zmin=0, zmax=100,
-                               colorscale=cs, xgap=6, ygap=6, showscale=False, textfont=dict(color="#ffffff", size=15)))
-    fig.update_xaxes(visible=False); fig.update_yaxes(autorange="reversed")
-    return dark_layout(fig, 480)
-
-
 def distributions(sc):
     from plotly.subplots import make_subplots
     fig = make_subplots(rows=1, cols=5, subplot_titles=[TN[t] for t in TR])
@@ -347,8 +335,8 @@ with tab_assess:
             st.markdown(f'<div class="card"><h4>💪 Strength</h4>{strengths}<br><br><h4>⚠️ Watch-out</h4>{watch}</div>', unsafe_allow_html=True)
 
 
-        section_title("🎯", "Your Personality Profile", "Your 5 traits as rows, each with its 2 qualities – red = Needs Improvement, amber = Average, green = Elite")
-        st.plotly_chart(heatgrid(r["facets"]), width="stretch")
+        section_title("🎯", "Your Personality Profile", "One ring for each of your 10 qualities – the fuller the ring, the stronger the quality")
+        st.plotly_chart(quality_rings(r["facets"]), width="stretch")
         st.caption("🟢 Elite (80%+)    🟡 Average (60–79%)    🔴 Needs Improvement (below 60%)")
 
         section_title("🏅", "Strength Meter", "Elite, Average or Needs Improvement for every quality")
