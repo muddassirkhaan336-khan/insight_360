@@ -232,16 +232,15 @@ def build_report(r):
     return "\n".join(L + ["", "Note: self-assessment for reflection and learning – not a clinical or hiring tool.", "=" * 56])
 
 
-def lollipop(facets):
-    items = sorted(facets.items(), key=lambda x: x[1]); names = [n for n, _ in items]; vals = [v for _, v in items]
-    fig = go.Figure()
-    for x0, x1, c in ((0, 60, "rgba(210,85,92,.15)"), (60, 80, "rgba(217,164,65,.15)"), (80, 100, "rgba(82,183,136,.15)")):
-        fig.add_vrect(x0=x0, x1=x1, fillcolor=c, line_width=0, layer="below")
-    for n, v in items:
-        fig.add_trace(go.Scatter(x=[0, v], y=[n, n], mode="lines", line=dict(color=level(v)[2], width=4), showlegend=False, hoverinfo="skip"))
-    fig.add_trace(go.Scatter(x=vals, y=names, mode="markers+text", text=[f"{v:.0f}%" for v in vals], textposition="middle right",
-                             marker=dict(size=22, color=[level(v)[2] for v in vals], line=dict(color=BG, width=2)), showlegend=False))
-    fig.update_xaxes(range=[0, 108], title="Score (%)")
+def heatgrid(facets):
+    z, txt = [], []
+    for t in TR:
+        row = [(n, facets[n]) for n, (tt, _) in E.FACETS.items() if tt == t]
+        z.append([v for _, v in row]); txt.append([f"{n}<br><b>{v:.0f}%</b>" for n, v in row])
+    cs = [[0, "#d2555c"], [.6, "#d2555c"], [.6, "#d9a441"], [.8, "#d9a441"], [.8, "#52b788"], [1, "#52b788"]]
+    fig = go.Figure(go.Heatmap(z=z, y=[TN[t] for t in TR], x=["Quality 1", "Quality 2"], text=txt, texttemplate="%{text}", zmin=0, zmax=100,
+                               colorscale=cs, xgap=6, ygap=6, showscale=False, textfont=dict(color="#ffffff", size=15)))
+    fig.update_xaxes(visible=False); fig.update_yaxes(autorange="reversed")
     return dark_layout(fig, 480)
 
 
@@ -315,8 +314,6 @@ with tab_assess:
         st.session_state["celebrate"] = True
 
     if r:
-        if st.session_state.pop("celebrate", False) and r["confidence"] >= 70:
-            st.balloons()
         nm, tagline, strengths, watch = E.describe(NORMS, r["arch"])
         st.markdown("---")
         sc = r["scores"]
@@ -350,8 +347,8 @@ with tab_assess:
             st.markdown(f'<div class="card"><h4>💪 Strength</h4>{strengths}<br><br><h4>⚠️ Watch-out</h4>{watch}</div>', unsafe_allow_html=True)
 
 
-        section_title("🎯", "Your Personality Profile", "Your 10 qualities from lowest to highest – the shaded bands mark Needs Improvement, Average and Elite")
-        st.plotly_chart(lollipop(r["facets"]), width="stretch")
+        section_title("🎯", "Your Personality Profile", "Your 5 traits as rows, each with its 2 qualities – red = Needs Improvement, amber = Average, green = Elite")
+        st.plotly_chart(heatgrid(r["facets"]), width="stretch")
         st.caption("🟢 Elite (80%+)    🟡 Average (60–79%)    🔴 Needs Improvement (below 60%)")
 
         section_title("🏅", "Strength Meter", "Elite, Average or Needs Improvement for every quality")
